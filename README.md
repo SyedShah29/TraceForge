@@ -42,7 +42,7 @@ Task → DeepSeek generates steps → Executor runs them → Semantic validator 
 
 ```bash
 # 1. Clone and install
-git clone https://github.com/YOUR_USERNAME/traceforge.git
+git clone https://github.com/SyedShah29/traceforge.git
 cd traceforge
 pip install -r requirements.txt
 
