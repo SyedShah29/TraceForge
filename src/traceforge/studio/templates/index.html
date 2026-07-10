@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — TraceForge Studio{% endblock %}
+
+{% block content %}
+<div class="fade-in">
+  <!-- Page Header -->
+  <div class="page-header">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+      <div>
+        <h1 class="page-title">⚡ Dashboard</h1>
+        <p class="page-sub">{{ stats.total }} trajectories in dataset</p>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button onclick="document.getElementById('customPromptModal').style.display='flex'" class="btn btn-ghost">✨ Custom Prompt</button>
+        <a href="/export/jsonl" class="btn btn-primary">📦 Export JSONL</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stat Tiles -->
+  <div class="stat-grid fade-in delay-1">
+    <div class="stat-tile">
+      <div class="stat-label">Total Trajectories</div>
+      <div class="stat-value accent">{{ stats.total }}</div>
+      <div class="stat-sub">across all categories</div>
+    </div>
+    <div class="stat-tile">
+      <div class="stat-label">✓ Validated</div>
+      <div class="stat-value success">{{ stats.valid }}</div>
+      <div class="stat-sub">{{ "%.0f"|format(stats.valid / stats.total * 100 if stats.total else 0) }}% pass rate</div>
+    </div>
+    <div class="stat-tile">
+      <div class="stat-label">✗ Invalid</div>
+      <div class="stat-value danger">{{ stats.invalid }}</div>
+      <div class="stat-sub">need attention</div>
+    </div>
+    <div class="stat-tile">
+      <div class="stat-label">Avg Quality</div>
+      <div class="stat-value accent">
+        {{ "%.3f"|format(stats.avg_quality) if stats.avg_quality else "—" }}
+      </div>
+      <div class="stat-sub">semantic similarity</div>
+    </div>
+    <div class="stat-tile">
+      <div class="stat-label">Compute Cost</div>
+      <div class="stat-value text">
+        ${{ "%.4f"|format(stats.total_cost_usd) if stats.total_cost_usd else "0.0000" }}
+      </div>
+      <div class="stat-sub">total token usage</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="chart-grid fade-in delay-2">
+    <div class="card" style="border:none; box-shadow:none; border-radius:0;">
+      <div class="card-header">
+        <span class="card-title">Category Distribution</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="catChart"></canvas>
+      </div>
+    </div>
+    <div class="card" style="border:none; box-shadow:none; border-radius:0;">
+      <div class="card-header">
+        <span class="card-title">Difficulty Distribution</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="diffChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Trajectory Table -->
+  <div class="card fade-in delay-2" style="margin-top: 0;">
+    <div class="card-header">
+      <span class="card-title">Trajectory Records</span>
+      <span style="font-family:var(--mono); font-size:0.7rem; color:var(--muted);">CLICK A ROW TO INSPECT</span>
+    </div>
+
+    {% if records %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Task ID</th>
+            <th>Category</th>
+            <th>Difficulty</th>
+            <th>Model</th>
+            <th>Status</th>
+            <th>Quality</th>
+            <th>Steps</th>
+            <th>Cost</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for r in records %}
+          <tr onclick="window.location='/trajectory/{{ r.task_id }}'">
+            <td>{{ r.task_id }}</td>
+            <td>
+              <span class="badge badge-blue">{{ r.category | replace('_', ' ') }}</span>
+            </td>
+            <td>
+              {% if r.difficulty == 'easy' %}
+                <span class="badge badge-success">easy</span>
+              {% elif r.difficulty == 'medium' %}
+                <span class="badge badge-accent">medium</span>
+              {% else %}
+                <span class="badge badge-danger">hard</span>
+              {% endif %}
+            </td>
+            <td style="font-family:var(--mono); font-size:0.75rem; color:var(--muted);">
+              {{ r.get('model_used', 'manual') }}
+            </td>
+            <td>
+              {% if r.get('validated') %}
+                <span class="badge badge-success">✓ valid</span>
+              {% else %}
+                <span class="badge badge-danger">✗ invalid</span>
+              {% endif %}
+            </td>
+            <td>
+              {% set q = r.get('quality_score') %}
+              {% if q is not none %}
+              <div class="quality-bar">
+                <div class="quality-track">
+                  <div class="quality-fill" style="width: {{ (q * 100)|int }}%"></div>
+                </div>
+                <span class="quality-val">{{ "%.2f"|format(q) }}</span>
+              </div>
+              {% else %}
+              <span style="color:var(--slate); font-size:0.75rem;">—</span>
+              {% endif %}
+            </td>
+            <td style="font-family:var(--mono); font-size:0.8rem;">
+              {{ r.get('trajectory', []) | length }}
+            </td>
+            <td style="font-family:var(--mono); font-size:0.75rem; color:var(--muted);">
+              {% set cost = r.get('token_cost') %}
+              {% if cost and cost.get('estimated_usd') %}
+                ${{ "%.4f"|format(cost.get('estimated_usd')) }}
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div style="text-align:center; padding: 60px 20px; color:var(--slate);">
+      <div style="font-size:3rem; margin-bottom:16px;">🔥</div>
+      <div style="font-size:1.1rem; font-weight:600; margin-bottom:8px;">No trajectories yet</div>
+      <div style="font-size:0.875rem;">Run <code style="color:var(--accent);">traceforge record</code> or <code style="color:var(--accent);">traceforge generate</code> to get started.</div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Custom Prompt Modal -->
+  <div id="customPromptModal" class="modal" style="display:none;">
+    <div class="modal-content card fade-in">
+      <div class="card-header" style="margin-bottom: 16px;">
+        <span class="card-title">✨ Generate Custom Trajectory</span>
+        <button onclick="document.getElementById('customPromptModal').style.display='none'" class="btn btn-ghost" style="padding: 4px 8px; border:none;">✕</button>
+      </div>
+      <form action="/api/generate_custom" method="POST" onsubmit="document.getElementById('loadingIndicator').style.display='flex';">
+        <div class="form-group">
+          <label class="form-label">Instruction</label>
+          <input type="text" name="instruction" class="form-input" placeholder="e.g., Create a sample text file" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Category</label>
+          <select name="category" class="form-input">
+            <option value="file_operations">File Operations</option>
+            <option value="scripting" selected>Scripting</option>
+            <option value="api_interactions">API Interactions</option>
+            <option value="browser_workflows">Browser Workflows</option>
+            <option value="desktop_workflows">Desktop Workflows</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Difficulty</label>
+          <select name="difficulty" class="form-input">
+            <option value="easy">Easy</option>
+            <option value="medium" selected>Medium</option>
+            <option value="hard">Hard</option>
+          </select>
+        </div>
+        <div class="form-group" style="display:none;">
+          <input type="hidden" name="api_key" value="">
+        </div>
+        <div style="display: flex; align-items: center; gap: 15px; margin-top: 24px;">
+          <button type="submit" class="btn btn-primary">Generate</button>
+          <div id="loadingIndicator" style="display:none; color: var(--accent); font-family: var(--mono); font-size: 0.75rem; align-items: center;">
+            <span class="spinner"></span> Executing (this may take a minute)...
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+const chartDefaults = {
+  plugins: { legend: { labels: { color: '#94A3B8', font: { family: 'JetBrains Mono', size: 10 } } } },
+  scales: {
+    x: { ticks: { color: '#64748B', font: { family: 'JetBrains Mono' } }, grid: { color: '#222222' } },
+    y: { ticks: { color: '#64748B', font: { family: 'JetBrains Mono' } }, grid: { color: '#222222' }, beginAtZero: true }
+  }
+};
+
+// Category chart
+const catData = {{ stats.categories | tojson }};
+new Chart(document.getElementById('catChart'), {
+  type: 'bar',
+  data: {
+    labels: Object.keys(catData).map(k => k.replace(/_/g, ' ')),
+    datasets: [{
+      data: Object.values(catData),
+      backgroundColor: ['#00F0FF', '#39FF14', '#FF3366', '#F000FF', '#FFFF00'],
+      borderRadius: 0,
+      borderWidth: 1,
+      borderColor: '#00F0FF',
+    }]
+  },
+  options: { ...chartDefaults, plugins: { ...chartDefaults.plugins, legend: { display: false } } }
+});
+
+// Difficulty chart
+const diffData = {{ stats.difficulties | tojson }};
+new Chart(document.getElementById('diffChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Easy', 'Medium', 'Hard'],
+    datasets: [{
+      data: [diffData.easy, diffData.medium, diffData.hard],
+      backgroundColor: ['#39FF14', '#00F0FF', '#FF3366'],
+      borderWidth: 1,
+      borderColor: '#0A0A0A',
+    }]
+  },
+  options: {
+    plugins: { legend: { position: 'right', labels: { color: '#94A3B8', font: { family: 'JetBrains Mono', size: 11 }, padding: 20 } } },
+    cutout: '70%'
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block title %}{{ record.task_id }} — TraceForge Studio{% endblock %}
+
+{% block extra_head %}
+<style>
+  .timeline-container {
+    position: relative;
+    padding-left: 36px;
+    margin-bottom: 28px;
+  }
+  .timeline-container::before {
+    content: '';
+    position: absolute;
+    top: 24px; bottom: 24px; left: 14px;
+    width: 1px;
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(0, 240, 255, 0.4);
+  }
+  .step-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 24px;
+    position: relative;
+    transition: border-color 0.2s;
+  }
+  .step-card:hover { border-color: var(--accent); }
+  .step-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .step-num {
+    position: absolute;
+    left: -36px;
+    top: 12px;
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: var(--bg);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.8rem; font-weight: 700; flex-shrink: 0;
+    z-index: 2;
+    box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
+  }
+  .step-num.fail {
+    border-color: var(--danger);
+    color: var(--danger);
+    box-shadow: 0 0 10px rgba(255, 51, 102, 0.2);
+  }
+  .step-action { font-family: var(--mono); font-size: 0.75rem; }
+  .step-thought { font-size: 0.85rem; color: var(--muted); flex: 1; }
+  .step-score { font-family: var(--mono); font-size: 0.75rem; color: var(--accent); }
+  
+  .step-body-wrapper {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .step-body-wrapper.open {
+    grid-template-rows: 1fr;
+  }
+  .step-body {
+    overflow: hidden;
+  }
+  .step-body-inner {
+    padding: 0 18px 16px; 
+    border-top: 1px solid var(--border);
+  }
+  .code-block {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 14px;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    line-height: 1.6;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin-top: 10px;
+    color: #CBD5E1;
+  }
+  .obs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .obs-label { font-size: 0.65rem; color: var(--slate); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px; }
+  .obs-expected { border-color: rgba(0,240,255,0.3); }
+  .obs-actual   { border-color: rgba(57,255,20,0.3); }
+  .screenshot-thumb {
+    max-width: 100%;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    margin-top: 10px;
+  }
+  .meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .meta-pill span { color: var(--text); font-weight: 600; }
+  .validate-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 9px 18px;
+    background: var(--accent-dim);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    border-radius: var(--radius);
+    font-size: 0.875rem; font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .validate-btn:hover { background: var(--accent); color: #000; box-shadow: 0 0 15px rgba(0,240,255,0.2); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="fade-in">
+  <!-- Back -->
+  <a href="/" style="display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:0.85rem; margin-bottom:20px;">
+    ← Back to Dashboard
+  </a>
+
+  <!-- Header -->
+  <div class="page-header">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
+      <div>
+        <h1 class="page-title" style="font-family:var(--mono); font-size:1.4rem;">{{ record.task_id }}</h1>
+        <p class="page-sub" style="margin-top:8px; max-width:700px;">{{ record.instruction }}</p>
+      </div>
+      <button class="validate-btn"
+        hx-post="/api/validate/{{ record.task_id }}"
+        hx-swap="outerHTML"
+        hx-indicator="#val-spinner">
+        <span id="val-spinner" style="display:none;">⏳</span>
+        🔍 Re-Validate
+      </button>
+    </div>
+  </div>
+
+  <!-- Meta pills -->
+  <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:24px;">
+    <span class="meta-pill">Category <span>{{ record.category | replace('_', ' ') }}</span></span>
+    <span class="meta-pill">Difficulty <span>{{ record.difficulty }}</span></span>
+    <span class="meta-pill">Model <span>{{ record.get('model_used', 'manual') }}</span></span>
+    <span class="meta-pill">Steps <span>{{ record.get('trajectory', []) | length }}</span></span>
+    {% if record.get('quality_score') is not none %}
+    <span class="meta-pill">Quality <span style="color:var(--accent);">{{ "%.3f"|format(record.get('quality_score')) }}</span></span>
+    {% endif %}
+    {% if record.get('token_cost') and record.get('token_cost').get('estimated_usd') %}
+    <span class="meta-pill">Cost <span>${{ "%.4f"|format(record.get('token_cost').get('estimated_usd')) }}</span></span>
+    {% endif %}
+    {% if record.get('environment') %}
+    <span class="meta-pill">OS <span>{{ record.get('environment').get('os', 'Unknown') }}</span></span>
+    <span class="meta-pill">Python <span>{{ record.get('environment').get('python', 'Unknown') }}</span></span>
+    <span class="meta-pill">Working Dir <span style="font-family:var(--mono);">{{ record.get('environment').get('working_dir', 'Unknown') }}</span></span>
+    {% endif %}
+    {% if record.get('timestamp') %}
+    <span class="meta-pill">Time <span>{{ record.get('timestamp')[:19] | replace('T', ' ') }}</span></span>
+    {% endif %}
+    <span class="meta-pill">Status
+      {% if record.get('validated') %}
+        <span style="color:var(--success);">✓ Validated</span>
+      {% else %}
+        <span style="color:var(--danger);">✗ Not validated</span>
+      {% endif %}
+    </span>
+  </div>
+
+  <!-- Steps -->
+  <div class="timeline-container">
+    {% for step in record.get('trajectory', []) %}
+    <div class="step-card" id="step-{{ step.get('step', loop.index) }}">
+      <div class="step-header" onclick="toggleStep({{ step.get('step', loop.index) }})">
+        <div class="step-num {% if step.get('returncode') != 0 %}fail{% endif %}">
+          {% if step.get('returncode') == 0 %}✓{% else %}✗{% endif %}
+        </div>
+        <span class="step-action badge badge-blue">{{ step.get('action') }}</span>
+        <span class="step-thought">{{ step.get('thought', '')[:80] }}</span>
+        {% if step.get('semantic_score') is not none %}
+        <span class="step-score">{{ "%.3f"|format(step.get('semantic_score')) }}</span>
+        {% endif %}
+        {% if step.get('latency_ms') %}
+        <span style="font-size:0.72rem; color:var(--slate); font-family:var(--mono);">{{ step.get('latency_ms') }}ms</span>
+        {% endif %}
+        <span style="color:var(--slate); font-size:0.8rem;">▼</span>
+      </div>
+      <div class="step-body-wrapper" id="step-wrapper-{{ step.get('step', loop.index) }}">
+        <div class="step-body">
+          <div class="step-body-inner">
+            <div style="margin-top:12px;">
+              <div class="obs-label">💭 Thought</div>
+              <div style="font-size:0.875rem; color:var(--muted); padding:8px 0;">{{ step.get('thought') }}</div>
+            </div>
+
+            <div>
+              <div class="obs-label">⌨️ Command</div>
+              <pre class="code-block">{{ step.get('command') }}</pre>
+            </div>
+
+            <div class="obs-grid">
+              <div>
+                <div class="obs-label">📋 Recorded Observation / Actual Output</div>
+                <pre class="code-block obs-expected">{{ step.get('observation', '(empty)') }}</pre>
+              </div>
+              <div>
+                <div class="obs-label">✅ Return Code</div>
+                <pre class="code-block {% if step.get('returncode') == 0 %}obs-actual{% else %}code-block{% endif %}">{{ step.get('returncode') }}</pre>
+              </div>
+            </div>
+
+            {% if step.get('screenshot_b64') %}
+            <div style="margin-top:10px;">
+              <div class="obs-label">📸 Screenshot</div>
+              <img src="data:image/png;base64,{{ step.get('screenshot_b64') }}" class="screenshot-thumb" alt="Step {{ step.get('step', loop.index) }} screenshot" />
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Raw JSON -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Raw Trajectory JSON</span>
+      <button class="btn btn-ghost" onclick="copyJson()">📋 Copy</button>
+    </div>
+    <pre class="code-block" id="raw-json" style="max-height:400px; overflow-y:auto;">{{ record | tojson(indent=2) }}</pre>
+  </div>
+</div>
+
+<script>
+function toggleStep(n) {
+  const wrapper = document.getElementById('step-wrapper-' + n);
+  wrapper.classList.toggle('open');
+}
+// Open first step by default
+document.addEventListener('DOMContentLoaded', () => {
+  const first = document.getElementById('step-wrapper-1');
+  if (first) first.classList.add('open');
+});
+function copyJson() {
+  const txt = document.getElementById('raw-json').textContent;
+  navigator.clipboard.writeText(txt).then(() => {
+    const btn = document.querySelector('[onclick="copyJson()"]');
+    btn.textContent = '✓ Copied!';
+    setTimeout(() => btn.textContent = '📋 Copy', 2000);
+  });
+}
+</script>
+{% endblock %}

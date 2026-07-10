@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}TraceForge Studio{% endblock %}</title>
+  <meta name="description" content="TraceForge Studio — Forge, verify, and ship agent datasets at scale." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    /* ── Reset & Base ─────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:       #050505;
+      --surface:  #0A0A0A;
+      --card:     #0A0A0A;
+      --border:   #222222;
+      --border-lit:#333333;
+      --accent:   #00F0FF;
+      --accent-dim:rgba(0, 240, 255, 0.15);
+      --success:  #39FF14;
+      --danger:   #FF3366;
+      --slate:    #64748B;
+      --text:     #F8FAFC;
+      --muted:    #94A3B8;
+      --radius:   0px; /* Brutalism: square corners */
+      --font:     'Inter', system-ui, sans-serif;
+      --mono:     'JetBrains Mono', monospace;
+      --display:  'Space Grotesk', sans-serif;
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+      /* Grid background */
+      background-image: 
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 40px 40px;
+      background-position: -1px -1px;
+    }
+    a { color: var(--accent); text-decoration: none; transition: color 0.2s; }
+    a:hover { color: var(--text); text-decoration: none; }
+    code, pre { font-family: var(--mono); }
+
+    /* ── Scrollbar ───────────────────────────────────── */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border-lit); }
+    ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+    /* ── Layout ──────────────────────────────────────── */
+    .layout { display: flex; min-height: 100vh; }
+    .sidebar {
+      width: 240px;
+      background: rgba(5, 5, 5, 0.8);
+      backdrop-filter: blur(10px);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      height: 100vh;
+      z-index: 100;
+    }
+    .main { margin-left: 240px; flex: 1; padding: 40px; max-width: 1400px; }
+
+    /* ── Sidebar ─────────────────────────────────────── */
+    .sidebar-logo {
+      padding: 32px 24px 24px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sidebar-logo .brand {
+      font-family: var(--display);
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      text-transform: uppercase;
+    }
+    .sidebar-logo .brand span { color: var(--accent); }
+    .sidebar-logo .tagline {
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      color: var(--muted);
+      margin-top: 4px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .sidebar-nav { padding: 24px 16px; flex: 1; }
+    .nav-section { 
+      font-family: var(--mono);
+      font-size: 0.6rem; 
+      color: var(--slate); 
+      text-transform: uppercase; 
+      letter-spacing: 2px; 
+      padding: 8px 12px; 
+      margin-bottom: 8px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      color: var(--muted);
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: 1px solid transparent;
+      margin-bottom: 4px;
+    }
+    .nav-item:hover { color: var(--text); border-color: var(--border-lit); }
+    .nav-item.active { 
+      background: var(--accent-dim); 
+      color: var(--accent); 
+      border-color: var(--accent); 
+    }
+    .nav-icon { font-size: 1rem; width: 20px; text-align: center; }
+    .sidebar-footer {
+      padding: 24px;
+      border-top: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      color: var(--slate);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    /* ── Cards / Panels ──────────────────────────────── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 24px;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.02);
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .card-title { 
+      font-family: var(--display);
+      font-size: 1rem; 
+      font-weight: 700; 
+      color: var(--text); 
+      text-transform: uppercase; 
+      letter-spacing: 1px; 
+    }
+
+    /* ── Stat Tiles ──────────────────────────────────── */
+    .stat-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; margin-bottom: 40px; background: var(--border); border: 1px solid var(--border); }
+    .stat-tile {
+      background: var(--card);
+      padding: 24px;
+      position: relative;
+      transition: background 0.2s;
+    }
+    .stat-tile:hover { background: #0c0c0c; }
+    .stat-label { 
+      font-family: var(--mono);
+      font-size: 0.65rem; 
+      color: var(--slate); 
+      text-transform: uppercase; 
+      letter-spacing: 1.5px; 
+      margin-bottom: 12px; 
+    }
+    .stat-value { 
+      font-family: var(--display);
+      font-size: 2.5rem; 
+      font-weight: 700; 
+      letter-spacing: -1px; 
+      line-height: 1;
+    }
+    .stat-value.accent { color: var(--accent); }
+    .stat-value.success { color: var(--success); }
+    .stat-value.danger  { color: var(--danger); }
+    .stat-sub { font-family: var(--mono); font-size: 0.7rem; color: var(--muted); margin-top: 8px; }
+
+    /* ── Table ───────────────────────────────────────── */
+    .table-wrap { overflow-x: auto; margin: -24px; margin-top: 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    thead th {
+      padding: 12px 24px;
+      text-align: left;
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      color: var(--slate);
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      position: sticky;
+      top: 0;
+    }
+    tbody tr {
+      border-bottom: 1px solid var(--border);
+      transition: all 0.2s;
+      border-left: 2px solid transparent;
+    }
+    tbody tr:hover { 
+      background: rgba(255,255,255,0.02); 
+      cursor: pointer; 
+      border-left-color: var(--accent);
+    }
+    tbody td { padding: 16px 24px; color: var(--muted); }
+    tbody td:first-child { color: var(--text); font-family: var(--mono); font-size: 0.8rem; }
+
+    /* ── Badges ──────────────────────────────────────── */
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      border: 1px solid;
+    }
+    .badge-success { background: rgba(57, 255, 20, 0.1); color: var(--success); border-color: rgba(57, 255, 20, 0.3); }
+    .badge-danger  { background: rgba(255, 51, 102, 0.1); color: var(--danger); border-color: rgba(255, 51, 102, 0.3); }
+    .badge-accent  { background: var(--accent-dim); color: var(--accent); border-color: rgba(0, 240, 255, 0.3); }
+    .badge-slate   { background: rgba(100,116,139,0.1); color: var(--slate); border-color: rgba(100,116,139,0.3); }
+    .badge-blue    { background: rgba(59,130,246,0.1); color: #3B82F6; border-color: rgba(59,130,246,0.3); }
+
+    /* ── Quality Bar ─────────────────────────────────── */
+    .quality-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .quality-track {
+      flex: 1;
+      height: 2px;
+      background: var(--border-lit);
+      overflow: hidden;
+    }
+    .quality-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.4s ease;
+      box-shadow: 0 0 8px var(--accent);
+    }
+    .quality-val { font-family: var(--mono); font-size: 0.75rem; color: var(--text); min-width: 36px; text-align: right; }
+
+    /* ── Buttons ─────────────────────────────────────── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      cursor: pointer;
+      border: 1px solid;
+      transition: all 0.2s;
+    }
+    .btn-primary { 
+      background: var(--accent); 
+      color: #000; 
+      border-color: var(--accent);
+    }
+    .btn-primary:hover { 
+      background: transparent; 
+      color: var(--accent); 
+      box-shadow: 0 0 15px rgba(0,240,255,0.2); 
+    }
+    .btn-ghost { 
+      background: transparent; 
+      color: var(--text); 
+      border-color: var(--border-lit); 
+    }
+    .btn-ghost:hover { 
+      border-color: var(--accent); 
+      color: var(--accent); 
+    }
+
+    /* ── Forms & Modals ─────────────────────────────── */
+    .modal {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(5,5,5,0.8);
+      backdrop-filter: blur(4px);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-content {
+      width: 100%;
+      max-width: 500px;
+      margin: 20px;
+      position: relative;
+    }
+    .form-group { margin-bottom: 16px; }
+    .form-label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--text);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+    }
+    .form-input {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border-lit);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 0.9rem;
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      transition: border-color 0.2s;
+    }
+    .form-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    .form-help {
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      color: var(--slate);
+      margin-top: 6px;
+    }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+    .spinner {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border: 2px solid var(--accent);
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    /* ── Page header ─────────────────────────────────── */
+    .page-header { margin-bottom: 40px; }
+    .page-title { 
+      font-family: var(--display);
+      font-size: 2rem; 
+      font-weight: 700; 
+      letter-spacing: -1px; 
+      text-transform: uppercase;
+    }
+    .page-sub { font-family: var(--mono); font-size: 0.85rem; color: var(--slate); margin-top: 8px; }
+
+    /* ── Chart grid ──────────────────────────────────── */
+    .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); border: 1px solid var(--border); margin-bottom: 40px; }
+    .chart-wrap { height: 240px; position: relative; }
+
+    /* ── Animations ──────────────────────────────────── */
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .fade-in { animation: fadeUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
+    .delay-1 { animation-delay: 0.1s; }
+    .delay-2 { animation-delay: 0.2s; }
+
+    @media (max-width: 900px) {
+      .stat-grid { grid-template-columns: repeat(2, 1fr); }
+      .chart-grid { grid-template-columns: 1fr; }
+      .sidebar { width: 64px; }
+      .sidebar .brand, .sidebar .tagline, .nav-section, .nav-item span { display: none; }
+      .main { margin-left: 64px; padding: 24px; }
+    }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="brand">Trace<span>Forge</span></div>
+      <div class="tagline">Studio v0.1</div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-section">Workspace</div>
+      <a href="/" class="nav-item {% if request.url.path == '/' %}active{% endif %}">
+        <span class="nav-icon">⚡</span>
+        <span>Dashboard</span>
+      </a>
+      <a href="/export/jsonl" class="nav-item">
+        <span class="nav-icon">📦</span>
+        <span>Export JSONL</span>
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      TraceForge &copy; 2026
+    </div>
+  </aside>
+
+  <!-- Main content -->
+  <main class="main">
+    {% block content %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

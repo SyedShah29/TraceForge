@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "traceforge"
+version = "0.1.0"
+description = "Forge, verify, and ship agent datasets at scale."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+keywords = ["llm", "agent", "dataset", "sft", "trajectory"]
+classifiers = [
+    "Programming Language :: Python :: 3.11",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "openai>=1.30.0",
+    "instructor>=1.5.0",
+    "pydantic>=2.7.0",
+    "playwright>=1.40.0",
+    "docker>=7.0.0",
+    "sentence-transformers>=3.0.0",
+    "deepdiff>=6.7.0",
+    "numpy>=1.26.0",
+    "fastapi>=0.111.0",
+    "uvicorn>=0.30.0",
+    "jinja2>=3.1.4",
+    "python-multipart>=0.0.9",
+    "datasets>=2.19.0",
+    "pyarrow>=16.0.0",
+    "typer>=0.12.0",
+    "rich>=13.7.0",
+    "requests>=2.31.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.scripts]
+traceforge = "traceforge.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["traceforge*"]

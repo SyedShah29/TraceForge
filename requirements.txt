@@ -1,0 +1,35 @@
+# Core
+openai>=1.30.0
+instructor>=1.5.0
+pydantic>=2.7.0
+
+# Browser automation
+playwright>=1.40.0
+
+# Sandbox
+docker>=7.0.0
+
+# Semantic validation
+sentence-transformers>=3.0.0
+deepdiff>=6.7.0
+numpy>=1.26.0
+
+# Studio web UI
+fastapi>=0.111.0
+uvicorn>=0.30.0
+jinja2>=3.1.4
+python-multipart>=0.0.9
+
+# HuggingFace export
+datasets>=2.19.0
+pyarrow>=16.0.0
+
+# CLI
+typer>=0.12.0
+rich>=13.7.0
+
+# HTTP
+requests>=2.31.0
+
+# Utilities
+python-dotenv>=1.0.0
