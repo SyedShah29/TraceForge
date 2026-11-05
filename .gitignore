@@ -26,3 +26,12 @@ Thumbs.db
 
 # Sentence transformers cache
 .cache/
+
+# Tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local environment files
+.env.*
+!.env.example

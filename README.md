@@ -1,286 +1,246 @@
-<p align="center">
-  <img src="https://img.shields.io/badge/TraceForge-0.1.0-F59E0B?style=for-the-badge&labelColor=0D0D0D" alt="TraceForge"/>
-</p>
+<div align="center">
+  <img src="assets/banner.svg" alt="TraceForge — forge, verify, and ship agent datasets at scale" width="100%">
+</div>
 
-<h1 align="center">⚡ TraceForge</h1>
+<div align="center">
 
-<p align="center">
-  <strong>Forge, verify, and ship agent datasets at scale.</strong>
-</p>
+**Forge, verify, and ship agent datasets at scale.**
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white" />
-  <img src="https://img.shields.io/badge/DeepSeek-V4_Flash-F59E0B?style=flat-square" />
-  <img src="https://img.shields.io/badge/Docker-Alpine_55MB-2496ED?style=flat-square&logo=docker&logoColor=white" />
-  <img src="https://img.shields.io/badge/Semantic-Validation-22C55E?style=flat-square" />
-  <img src="https://img.shields.io/badge/Studio-Web_UI-3B82F6?style=flat-square" />
-  <img src="https://img.shields.io/badge/Tasks-43_Across_5_Categories-FF6F00?style=flat-square" />
-  <img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" />
-</p>
+[![CI](https://github.com/SyedShah29/TraceForge/actions/workflows/ci.yml/badge.svg)](https://github.com/SyedShah29/TraceForge/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-34d399.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab.svg)](https://www.python.org/)
+[![DeepSeek](https://img.shields.io/badge/generation-DeepSeek-f59e0b.svg)](https://www.deepseek.com/)
+[![FastAPI](https://img.shields.io/badge/studio-FastAPI-009688.svg)](https://fastapi.tiangolo.com/)
 
-<p align="center">
-  <a href="#-quick-start"><strong>Quick Start</strong></a> ·
-  <a href="#-architecture"><strong>Architecture</strong></a> ·
-  <a href="#-novelties"><strong>Novelties</strong></a> ·
-  <a href="#-cli-reference"><strong>CLI</strong></a> ·
-  <a href="#-studio"><strong>Studio</strong></a>
-</p>
+Designed and built by **Syed Hasaan Shah**.
+
+</div>
 
 ---
 
-## What is TraceForge?
+TraceForge is a trajectory factory for supervised fine-tuning data. It turns a
+bank of operating-system and API tasks into executed, evidence-captured agent
+trajectories, then replays and scores them before exporting clean JSONL. Every
+step records the thought, the exact command, the real stdout/stderr, the exit
+code, the latency, and — for browser work — a screenshot.
 
-TraceForge is a **production-grade agent trajectory factory** for building SFT (supervised fine-tuning) datasets. You give it tasks; it generates, executes, validates, and packages agent trajectories into clean, quality-scored JSONL datasets.
+The pipeline is intentionally linear and inspectable:
 
-```
-Task → DeepSeek generates steps → Executor runs them → Semantic validator scores → Studio visualizes
+```text
+task bank → LLM generation → sandboxed execution → schema + semantic validation → JSONL / Studio
 ```
 
 ---
 
-## 🚀 Quick Start
+## Why TraceForge
 
-```bash
-# 1. Clone and install
-git clone https://github.com/SyedShah29/traceforge.git
-cd traceforge
-pip install -r requirements.txt
+- **Generate at scale** — one command produces any number of trajectories from a
+  curated task bank, with structured output enforced by Pydantic.
+- **Execute for real** — commands actually run; observations are captured from
+  the process, never synthesized.
+- **Validate semantically** — cosine similarity over sentence embeddings replaces
+  brittle string equality, with structural JSON comparison when the payload is
+  machine-readable.
+- **Choose your isolation** — a fast subprocess backend or a fresh
+  `python:3.11-alpine` container per step.
+- **See the dataset** — a local Studio shows quality, categories, difficulty,
+  cost, and per-step evidence, and exports filtered JSONL.
+- **Know the cost** — token usage is recorded per trajectory and converted to an
+  estimated dollar cost.
 
-# 2. (Optional) Install Playwright for browser tasks
-playwright install chromium
+---
 
-# 3. Run the demo — records 5 sample trajectories
-python run_demo.py
+## Features
 
-# 4. Validate them with semantic scoring
-traceforge validate
+### Generation
+- `LLMGenerator` (`src/traceforge/generator/llm_generator.py`) calls DeepSeek
+  through the OpenAI-compatible API at `https://api.deepseek.com`, using
+  `instructor` to coerce responses into `GeneratedTrajectory` with automatic
+  validation retries.
+- `estimate_cost` converts prompt/completion tokens into USD using a per-model
+  pricing table.
+- `batch_generate` runs generation concurrently behind a semaphore.
+- The CLI selects tasks by ID, category, or the whole bank
+  (`traceforge generate`).
 
-# 5. Launch the web dashboard
-traceforge studio
+### Execution
+- `SubprocessExecutor` runs `python -c` or a platform shell (`cmd /c` on
+  Windows, `bash -c` elsewhere), capturing stdout, stderr, return code, and
+  latency.
+- `DockerExecutor` runs each step in `python:3.11-alpine` with a memory limit,
+  `--rm` cleanup, and bridge networking.
+- `get_executor` resolves the backend by name, so `--executor subprocess|docker`
+  works uniformly across the CLI.
+
+### Recording
+- `record_trajectory` executes a step list and writes a schema-v2 record with
+  environment metadata, success state, and per-step evidence.
+- `browser_recorder.py` drives Playwright, captures a base64 screenshot per
+  step, and writes a Playwright trace archive.
+- Browser actions are recorded through a dedicated action vocabulary rather than
+  being forced through the shell.
+
+### Validation
+- `validate_schema` checks required fields, categories, difficulties, and action
+  types.
+- `replay_and_validate` re-executes each runnable step and compares exit codes.
+- `SemanticChecker` scores observations with `all-MiniLM-L6-v2` embeddings
+  (local, CPU); JSON payloads are compared structurally with `DeepDiff`.
+- Each step receives `semantic_score` and `latency_ms`; each trajectory receives
+  `validated` and a mean `quality_score`.
+
+### Studio
+- `traceforge studio` starts a FastAPI + Jinja2 dashboard on `127.0.0.1:8080`.
+- Routes: `/`, `/trajectory/{task_id}`, `/api/trajectories`, `/api/stats`,
+  `/export/jsonl`, `/api/validate/{task_id}`, `/api/generate_custom`.
+- Filtering by category, difficulty, validation state, and minimum quality;
+  export streams NDJSON.
+
+### Task bank
+- 39 tasks across five categories:
+  - `file_operations` — 8
+  - `scripting` — 10
+  - `api_interactions` — 10
+  - `browser_workflows` — 8
+  - `desktop_workflows` — 3
+- `traceforge tasks` lists and filters the bank.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    TB["Task bank<br/>39 tasks · 5 categories"] --> GEN["LLM generator<br/>DeepSeek + instructor"]
+    GEN --> REC["Recorder<br/>step executor"]
+    REC --> SUB["Subprocess executor"]
+    REC --> DOC["Docker executor"]
+    REC --> BR["Playwright recorder<br/>screenshots + trace"]
+    SUB --> JSONL["data/trajectories.jsonl"]
+    DOC --> JSONL
+    BR --> JSONL
+    JSONL --> VAL["Validator<br/>schema · replay · embeddings · DeepDiff"]
+    VAL --> JSONL
+    JSONL --> ST["Studio<br/>FastAPI + Jinja2"]
+    ST --> EXP["Filtered JSONL export"]
 ```
 
 ---
 
-## ✨ Novelties
+## Tech stack
 
-TraceForge ships 5 innovations over conventional trajectory tools:
-
-### 1 — Sandboxed Execution
-Each trajectory step runs in an **isolated environment**. Default: fresh `tempfile.TemporaryDirectory` per step. Upgrade to Docker (`python:3.11-alpine`, 55 MB, auto-deleted with `--rm`) for harder isolation.
-
-```bash
-traceforge validate --executor docker
-```
-
-### 2 — LLM Auto-Generation (DeepSeek V4 Flash)
-One command generates N trajectories via **DeepSeek V4 Flash** (~$0.49 per 500 trajectories). Uses `instructor` + Pydantic for validated structured JSON output with automatic retry.
-
-```bash
-export DEEPSEEK_API_KEY=your_key
-traceforge generate --model deepseek-v4-flash --count 20
-traceforge generate --category scripting --count 10
-```
-
-Cost tracking is embedded in each trajectory's metadata.
-
-### 3 — Semantic Observation Validation
-Replaces brittle exact-string-equality with **cosine similarity** using `all-MiniLM-L6-v2` (local, ~80 MB, ~5 ms/pair). JSON outputs get structural diff via `deepdiff`. Each step gets a `semantic_score` (0–1) and trajectories get a `quality_score`.
-
-```bash
-traceforge validate --threshold 0.85   # default
-traceforge validate --threshold 0.90   # strict
-```
-
-### 4 — Multi-Modal + Multi-OS
-- **Windows, Linux, macOS** — shell auto-detected, paths cross-platform
-- **Browser steps** capture a **base64 screenshot** per step, stored in the trajectory for multimodal SFT
-- **43 tasks** across 5 categories including new `desktop_workflows`
-- Schema v2 adds `screenshot_b64`, `latency_ms`, `quality_score`, `token_cost`, `model_used`
-
-### 5 — TraceForge Studio
-Local web dashboard at `http://localhost:8080`:
-
-- **Dashboard**: stat tiles, category + difficulty charts, full trajectory table
-- **Trajectory Detail**: step-by-step inspector with command, observation diff, screenshots
-- **Export**: filtered JSONL download by quality threshold and category
-- **REST API**: `/api/trajectories`, `/api/stats`, `/api/validate/{task_id}`
-
-```bash
-traceforge studio --port 8080
-```
+| Layer | Technology |
+| --- | --- |
+| Language | Python 3.11+ |
+| CLI | Typer, Rich |
+| Contracts | Pydantic v2 |
+| Generation | DeepSeek API, OpenAI client, Instructor |
+| Execution | subprocess, Docker SDK |
+| Browser | Playwright (Chromium) |
+| Validation | sentence-transformers (`all-MiniLM-L6-v2`), NumPy, DeepDiff |
+| Studio | FastAPI, Uvicorn, Jinja2 |
+| Config | python-dotenv |
 
 ---
 
-## 🏗️ Architecture
-
-```
-traceforge/
-│
-├── executor/               # Execution backends
-│   ├── sandbox.py          #   Abstract base (SandboxExecutor)
-│   ├── subprocess_executor.py  # Isolated tempdir — zero overhead
-│   └── docker_executor.py  #   python:3.11-alpine, --rm, 55 MB
-│
-├── generator/              # LLM-powered generation
-│   └── llm_generator.py    #   DeepSeek + instructor + Pydantic
-│
-├── validator/              # Enhanced validation
-│   ├── harness.py          #   Orchestrator
-│   ├── semantic_checker.py #   Cosine similarity + deepdiff
-│   └── schema_validator.py #   Schema v2 field checks
-│
-├── tasks/                  # Task definitions
-│   ├── schema.py           #   v2 schema + action types
-│   ├── prompt_bank.py      #   43 tasks across 5 categories
-│   └── prompts.py          #   System + task prompt templates
-│
-├── recorder/               # Step executors
-│   ├── bash_recorder.py    #   Python/bash + latency tracking
-│   └── browser_recorder.py #   Playwright + screenshot capture
-│
-├── studio/                 # Web UI
-│   ├── app.py              #   FastAPI + Jinja2
-│   └── templates/          #   Dark amber dashboard
-│       ├── base.html
-│       ├── index.html
-│       └── trajectory.html
-│
-└── cli.py                  # Unified CLI (typer + rich)
-```
-
----
-
-## 📋 CLI Reference
+## Quick start
 
 ```bash
-traceforge --help
+git clone https://github.com/SyedShah29/TraceForge.git
+cd TraceForge
 
-# Commands:
-#   record    Record a trajectory from JSON or task ID
-#   generate  Auto-generate trajectories via DeepSeek LLM
-#   validate  Replay and validate with semantic scoring
-#   studio    Launch the web UI
-#   tasks     List available tasks in the prompt bank
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+source .venv/bin/activate
+
+pip install -e .
+playwright install chromium      # only needed for browser tasks
+
+export DEEPSEEK_API_KEY=your_key_here   # Windows: set DEEPSEEK_API_KEY=...
 ```
 
-### Generate
-
-```bash
-# Generate 5 trajectories from the scripting category
-traceforge generate --category scripting --count 5 --model deepseek-v4-flash
-
-# Generate a specific task
-traceforge generate --task-id api_001 --count 3
-
-# Use Docker for execution isolation
-traceforge generate --count 10 --executor docker
-```
-
-### Validate
-
-```bash
-# Validate all (subprocess, threshold 0.85)
-traceforge validate
-
-# Strict threshold with Docker
-traceforge validate --threshold 0.90 --executor docker
-
-# Single task
-traceforge validate --task-id script_003
-```
-
-### Record (manual)
-
-```bash
-# From a JSON file
-traceforge record --json trajectory.json
-
-# Interactive (paste LLM output)
-traceforge record --task-id file_ops_003
-```
-
-### Tasks
+Generate, validate, and inspect:
 
 ```bash
 traceforge tasks
-traceforge tasks --category api_interactions
-traceforge tasks --difficulty hard
+python run_demo.py
+traceforge validate
+traceforge studio --port 8080
 ```
+
+`run_demo.py` records five sample trajectories into
+`data/trajectories.jsonl` without needing an API key, using the local executors.
 
 ---
 
-## 📄 Schema v2
+## Usage
+
+```bash
+# Generate five trajectories from the scripting category
+traceforge generate --category scripting --count 5
+
+# Generate a specific task three times with Docker isolation
+traceforge generate --task-id script_003 --count 3 --executor docker
+
+# Replay everything with a stricter semantic threshold
+traceforge validate --threshold 0.90
+
+# Validate one task
+traceforge validate --task-id file_ops_005
+
+# Record a trajectory supplied as JSON
+traceforge record --json trajectory.json
+
+# Filter the task bank
+traceforge tasks --category api_interactions --difficulty hard
+```
+
+The validator writes results back into the same JSONL record:
 
 ```json
 {
   "task_id": "script_003",
-  "category": "scripting",
-  "difficulty": "medium",
-  "instruction": "Parse a JSON log file...",
-  "model_used": "deepseek-v4-flash",
+  "validated": true,
+  "quality_score": 0.9821,
   "trajectory": [
     {
       "step": 1,
-      "thought": "Create sample log file with mixed levels",
       "action": "python",
-      "command": "import json\nlogs = [...]\n...",
-      "observation": "Created app.log with 5 entries",
+      "command": "…",
+      "observation": "…",
       "returncode": 0,
-      "semantic_score": 0.9823,
-      "latency_ms": 142,
-      "screenshot_b64": null
+      "semantic_score": 0.9821,
+      "latency_ms": 142
     }
-  ],
-  "success": true,
-  "validated": true,
-  "quality_score": 0.961,
-  "token_cost": {
-    "input_tokens": 3102,
-    "output_tokens": 1847,
-    "estimated_usd": 0.000951
-  },
-  "timestamp": "2026-07-09T19:00:00.000000+00:00",
-  "environment": {
-    "os": "Windows 11",
-    "python": "3.11.9",
-    "executor": "subprocess",
-    "working_dir": "~/workspace"
-  }
+  ]
 }
 ```
 
 ---
 
-## 💰 Cost
+## Project layout
 
-| Operation | Cost |
-|---|---|
-| 500 trajectories (DeepSeek V4 Flash) | **~$0.49** |
-| Sandbox (local Docker alpine) | **$0** |
-| Semantic validation (local MiniLM) | **$0** |
-| Studio (self-hosted) | **$0** |
-| **Monthly total at scale** | **< $5** |
-
----
-
-## 📊 Task Categories (43 tasks)
-
-| Category | Tasks | Examples |
-|---|---|---|
-| `file_operations` | 8 | compress logs, deduplicate by MD5, diff directories |
-| `scripting` | 10 | CSV stats, log filtering, file watcher, chart generation |
-| `api_interactions` | 10 | GitHub API, paginated requests, retry-with-backoff |
-| `browser_workflows` | 8 | Hacker News scrape, Wikipedia extract, full pagination |
-| `desktop_workflows` | 3 | screenshot, Notepad interaction, terminal capture |
+```text
+src/traceforge/
+├── cli.py                 # record · generate · validate · studio · tasks
+├── executor/              # subprocess and Docker backends
+├── generator/             # DeepSeek structured generation + cost model
+├── recorder/              # step execution and Playwright capture
+├── tasks/                 # schema v2, prompt templates, 39-task bank
+├── validator/             # schema, replay harness, semantic/structural scoring
+└── studio/                # FastAPI app and Jinja2 templates
+run_demo.py                # five recorded sample trajectories
+data/                      # JSONL dataset output
+```
 
 ---
 
-## 📄 License
+## Author
 
-MIT — use freely for research, SFT training, and agent benchmarking.
+Built end-to-end by **Syed Hasaan Shah**.
 
 ---
 
-<p align="center">
-  <strong>TraceForge</strong> — <em>Where agent intelligence gets forged.</em>
-</p>
+## License
+
+Released under the [MIT License](LICENSE).
